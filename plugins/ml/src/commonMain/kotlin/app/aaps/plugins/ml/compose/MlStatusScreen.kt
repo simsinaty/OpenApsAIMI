@@ -590,6 +590,10 @@ private fun TrainingPart(training: MlTrainingSection, texts: TrainingTexts, form
                     )
                 )
                 SmallText(stringResource(MlStrings.ml_training_split_why))
+                split.currentRegimeSinceMs?.let { since ->
+                    SmallText(stringResource(MlStrings.ml_training_profile_change, formatDateTime(since), split.oldRegimeTrainRows))
+                    if (split.oldRegimeLeftOutRows > 0) SmallText(stringResource(MlStrings.ml_training_profile_change_not_used, split.oldRegimeLeftOutRows))
+                }
                 split.readyAtMs?.let { BodyText(stringResource(MlStrings.ml_training_ready_around, formatDateTime(it))) }
             }
             last.leftOut?.let { SmallText(stringResource(MlStrings.ml_training_left_out, it)) }
@@ -843,7 +847,6 @@ private fun MlOutcomeKind.label(texts: ModelTexts): TextRef = when (this) {
     MlOutcomeKind.ACTIVE_NOT_BOUND -> MlStrings.ml_outcome_active_not_bound
     MlOutcomeKind.ACTIVE_STALE     -> MlStrings.ml_outcome_active_stale
     MlOutcomeKind.MISSING_INPUT    -> MlStrings.ml_outcome_missing_input
-    MlOutcomeKind.PLAN_NOT_VALID   -> MlStrings.ml_outcome_plan_not_valid
     MlOutcomeKind.KERNEL_FAILED    -> MlStrings.ml_outcome_kernel_failed
     MlOutcomeKind.NON_FINITE       -> MlStrings.ml_outcome_non_finite
     MlOutcomeKind.MAX_SMB_UNKNOWN  -> MlStrings.ml_outcome_max_smb_unknown
@@ -857,6 +860,7 @@ private fun MlTrainingResult.label(): TextRef = when (this) {
     MlTrainingResult.MODEL_ADDED           -> MlStrings.ml_training_result_model_added
     MlTrainingResult.NOT_ENOUGH_DATA       -> MlStrings.ml_training_result_not_enough_data
     MlTrainingResult.KERNEL_FAILED         -> MlStrings.ml_training_result_kernel_failed
+    MlTrainingResult.NO_BETTER_MODEL       -> MlStrings.ml_training_result_no_better_model
     MlTrainingResult.MODEL_NOT_ACCEPTED    -> MlStrings.ml_training_result_model_not_accepted
     MlTrainingResult.REGISTRY_NOT_READABLE -> MlStrings.ml_training_result_registry_not_readable
     MlTrainingResult.REGISTRY_REFUSED      -> MlStrings.ml_training_result_registry_refused

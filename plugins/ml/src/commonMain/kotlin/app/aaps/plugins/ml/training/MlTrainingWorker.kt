@@ -71,14 +71,16 @@ sealed interface MlTrainingCheck {
  * challenger (spec 2 section 3, spec 7 section 7, lot C). A SHADOW model never changes a dose: its
  * answer is only recorded. Only a gesture of the user can turn a model on.
  *
- * Two hosts, one worker each, with their own stored state ([MlTrainingHost]):
- * - [MlTrainingHost.AIMI]: VALUE models from the VALUE corpus, driven by the AIMI tick;
- * - [MlTrainingHost.OPENAPS_SMB]: RESIDUAL models from the RESIDUAL corpus, driven by the OpenAPS
- *   SMB tick. The run also stores the training reference (median and mean of the labels) with the
- *   model, for the shadow evaluation and the promotion rule.
+ * Two hosts, one worker each, with their own stored state ([MlTrainingHost]). Both train RESIDUAL
+ * models (spec 7 D7-18), each on the features of its own schema:
+ * - [MlTrainingHost.AIMI]: from the AIMI RESIDUAL corpus (`aimi-uam-v1`), driven by the AIMI tick;
+ * - [MlTrainingHost.OPENAPS_SMB]: from the RESIDUAL corpus (`aimi-smb-core-v1`), driven by the
+ *   OpenAPS SMB tick.
+ * The run also stores the training reference (median and mean of the labels) with the model, for
+ * the shadow evaluation and the promotion rule.
  *
  * When it runs: [onTick] is called on each loop tick of the host (the periodic path both platforms
- * already have, the same that drives `MlValueModelHolder`). On the tick it only compares two times and, at
+ * already have, the same that drives the model holders). On the tick it only compares two times and, at
  * most every [CHECK_EVERY_MS], posts [runIfDue] on [scope] (the IO dispatcher in the app). Nothing
  * heavy ever runs on the tick thread. The kernel trains on its own native thread; this class only
  * asks for its status every [pollEveryMs], with `delay`, so no thread is blocked while it waits.
@@ -105,9 +107,8 @@ sealed interface MlTrainingCheck {
  * [TrainingOutcome] ([MlTrainingState.saveOutcome]) and written to the log with its kernel code.
  *
  * [commitRegistry] is the compare and swap write of the registry. In the app it is
- * [app.aaps.plugins.ml.value.MlValueModelHolder.commitTrainedModel] for AIMI and
- * [app.aaps.plugins.ml.residual.MlResidualModelHolder.commitTrainedModel] for OpenAPS SMB: it runs
- * under the same lock as every other registry write of that host in this process, so no other
+ * [app.aaps.plugins.ml.residual.MlResidualModelHolder.commitTrainedModel] of the holder of the
+ * host: it runs under the same lock as every other registry write of that host in this process, so no other
  * writer can write between the check of the bytes and the write.
  */
 class MlTrainingWorker(
@@ -279,7 +280,7 @@ class MlTrainingWorker(
         val leftOut = corpus.leftOut.toString().ifEmpty { "-" }
         // The kernel keeps the last 7 days aside and cuts the rest (TrainingSplit): 2000 rows are not
         // enough on their own. A run the kernel would refuse for its split is not started.
-        val split = TrainingSplit.estimate(corpus.rowTimesMs, startMs, corpus.rowNative)
+        val split = TrainingSplit.estimate(corpus.rowTimesMs, startMs, corpus.rowNative, corpus.rowRegimeIds, corpus.rowIncoherent)
         if (!TrainingRules.enoughRows(labelled) || !split.enough) {
             return outcome(
                 startMs, TrainingOutcomeKind.NOT_ENOUGH_DATA, corpusRows = labelled,
@@ -497,7 +498,8 @@ class MlTrainingWorker(
 
         /**
          * [split] as `Split: train=680/1500 val=170/400 heldout=2020 missing=1320 readyAt=1796...`
-         * (`readyAt` only when it is known). Read back by the status screen ([parseSplit]).
+         * (`readyAt` only when it is known). After a profile change (spec 7 D7-17) it ends with
+         * `since=1796... old=520 oldOut=0 washout=72`. Read back by the status screen ([parseSplit]).
          */
         fun splitText(split: TrainingSplit): String = buildString {
             append(SPLIT_MARKER)
@@ -505,6 +507,9 @@ class MlTrainingWorker(
             append("val=${split.validationRows}/${TrainRunConstants.MIN_VALIDATION_ROWS} ")
             append("heldout=${split.heldoutRows} missing=${split.missingRows}")
             split.readyAtMs?.let { append(" readyAt=$it") }
+            split.currentRegimeSinceMs?.let {
+                append(" since=$it old=${split.oldRegimeTrainRows} oldOut=${split.oldRegimeLeftOutRows} washout=${split.washoutRows}")
+            }
         }
 
         /** The numbers [splitText] wrote in [detail], or null when there are none. */
@@ -518,7 +523,12 @@ class MlTrainingWorker(
             val train = fields["train"]?.substringBefore('/')?.toIntOrNull() ?: return null
             val validation = fields["val"]?.substringBefore('/')?.toIntOrNull() ?: return null
             val heldout = fields["heldout"]?.toIntOrNull() ?: return null
-            return StoredSplit(train, validation, heldout, fields["missing"]?.toIntOrNull() ?: 0, fields["readyAt"]?.toLongOrNull())
+            return StoredSplit(
+                train, validation, heldout, fields["missing"]?.toIntOrNull() ?: 0, fields["readyAt"]?.toLongOrNull(),
+                currentRegimeSinceMs = fields["since"]?.toLongOrNull(),
+                oldRegimeTrainRows = fields["old"]?.toIntOrNull() ?: 0,
+                oldRegimeLeftOutRows = (fields["oldOut"]?.toIntOrNull() ?: 0) + (fields["washout"]?.toIntOrNull() ?: 0),
+            )
         }
 
         /** [ms] as `13 h 10 min`, or `0 min` when it is over. */
@@ -554,4 +564,16 @@ class MlTrainingWorker(
  * The split numbers of a run that stopped for its split, read back from the stored detail
  * ([MlTrainingWorker.parseSplit]). [readyAtMs] is when the missing rows are expected, or null.
  */
-data class StoredSplit(val trainRows: Int, val validationRows: Int, val heldoutRows: Int, val missingRows: Int, val readyAtMs: Long?)
+data class StoredSplit(
+    val trainRows: Int,
+    val validationRows: Int,
+    val heldoutRows: Int,
+    val missingRows: Int,
+    val readyAtMs: Long?,
+    /** First row of the current profile when an older profile is in the window (spec 7 D7-17), else null. */
+    val currentRegimeSinceMs: Long? = null,
+    /** Rows of the older profiles the training learns from. */
+    val oldRegimeTrainRows: Int = 0,
+    /** Rows of the older profiles not used, the 6 hours after each change included. */
+    val oldRegimeLeftOutRows: Int = 0,
+)

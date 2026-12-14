@@ -263,6 +263,8 @@ enum class BooleanKey(
     NsClientAcceptCarbs("ns_receive_carbs", false, KeysStrings.pref_title_ns_receive_carbs, KeysStrings.pref_summary_ns_receive_carbs, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
     NsClientAcceptTherapyEvent("ns_receive_therapy_events", false, KeysStrings.pref_title_ns_receive_therapy_event, KeysStrings.pref_summary_ns_receive_therapy_event, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
     NsClientAcceptRunningMode("ns_receive_running_mode", false, KeysStrings.pref_title_ns_receive_running_mode, KeysStrings.pref_summary_ns_receive_running_mode, showInNsClientMode = false, hideParentScreenIfHidden = true, defaultedByHardenedMode = true),
+    // Off by default: health data. Sends one physiology summary a day (night heart rate, steps, sleep, HRV).
+    NsClientUploadDailyPhysio("ns_upload_daily_physio", false, KeysStrings.pref_title_ns_upload_daily_physio, KeysStrings.pref_summary_ns_upload_daily_physio, showInNsClientMode = false),
     NsClientAcceptTbrEb("ns_receive_tbr_eb", false, KeysStrings.pref_title_ns_receive_tbr_eb, KeysStrings.pref_summary_ns_receive_tbr_eb, showInNsClientMode = false, engineeringModeOnly = true, defaultedByHardenedMode = true),
     // Follower only, off by default; start time never moved.
     NsClientAcceptTreatmentCorrections(
@@ -762,6 +764,15 @@ enum class BooleanKey(
         dependency = OApsAIMIPkpdHyperReversion,
         title = KeysStrings.pref_title_oaps_aimi_pkpd_stack_aware_guard_b,
         summary = KeysStrings.pref_summary_oaps_aimi_pkpd_stack_aware_guard_b,
+    ),
+    /** Trial (2026-12, to remove if it does not help): during an FCL meal (< 120 min) the hybrid
+     *  prediction momentum decays by 0.97 per 5 min instead of 0.85, because FCL gives the curve no meal
+     *  size. Raises the eventual BG during FCL, so it can give more insulin. See `FclMealMomentum`. */
+    OApsAIMIPkpdFclMealMomentum(
+        key = "key_aimi_pkpd_fcl_meal_momentum",
+        defaultValue = false,
+        title = KeysStrings.pref_title_oaps_aimi_pkpd_fcl_meal_momentum,
+        summary = KeysStrings.pref_summary_oaps_aimi_pkpd_fcl_meal_momentum,
     ),
     /** 🩸 pkpd DIA/peak learning gate read from the glucose curve (opt-in). The causal learning score
      *  rewards a confident meal guess, so on UAM days 65–77 % of the ticks that trained DIA/peak were
