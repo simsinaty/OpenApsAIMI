@@ -163,6 +163,9 @@ object BleRestoreIdentifier {
 
     /** The central the Omnipod 5 driver owns (`pump/omnipod/o5ctl` on `pump/omnipod/dashctl`, iOS). */
     const val OMNIPOD_5 = "app.aaps.ble.pump.omnipod.o5"
+
+    /** The central the Libre 3 driver owns. */
+    const val LIBRE_3 = "app.aaps.ble.cgm.libre3"
 }
 
 /**
@@ -238,6 +241,20 @@ interface BleCentral {
      */
     fun maximumWriteValueLength(id: String, withResponse: Boolean): Int? = null
     fun enableNotify(id: String, characteristicUuid: String, indicate: Boolean): Boolean
+
+    /**
+     * Turns one channel's notifications off again, the other half of [enableNotify].
+     *
+     * On iOS `setNotifyValue(false)`, on Android the matching descriptor write. Some devices want a
+     * channel turned off and straight back on before they will send on it, and that cycle needs
+     * this call to be real.
+     *
+     * False by default, for a central that cannot do it. That answer is honest: it says the channel
+     * was left on, so a caller can log it instead of believing a change nobody made. A caller that
+     * only wants the channel subscribed can carry on, because [enableNotify] is what subscribes.
+     */
+    fun disableNotify(id: String, characteristicUuid: String): Boolean = false
+
     fun cachedName(id: String): String?
 }
 
